@@ -49,6 +49,7 @@ test("formation geometry has eleven unique homes and mirrors accurately", () => 
   for (const formation of Object.keys(FORMATIONS)) {
     const left = formationSlots(formation, 0);
     const right = formationSlots(formation, 1);
+    assert.equal(FORMATIONS[formation].join("-"), formation);
     assert.equal(left.length, 11);
     assert.equal(right.length, 11);
     assert.equal(new Set(left.map(point => point.join(","))).size, 11);
@@ -58,11 +59,29 @@ test("formation geometry has eleven unique homes and mirrors accurately", () => 
   assert.deepEqual(formationSlots("4-4-2", 1)[0], [102, 34]);
 });
 
+test("4-3-3 keeps the midfield compact behind wider forwards for both squads and match imports", () => {
+  const start = createInitialState(teams);
+  const home = setFormation(start, 0, "4-3-3");
+  const match = setTeam(home, 1, { ...importedTeam(), formation: "4-3-3" });
+  for (const [index, side] of match.sides.entries()) {
+    const [upper, pivot, lower] = side.players.slice(5, 8);
+    const [wing, , otherWing] = side.players.slice(8);
+    assert.ok(wing.y_m < upper.y_m && lower.y_m < otherWing.y_m);
+    assert.equal(pivot.y_m, PITCH_WIDTH_M / 2);
+    assert.equal(upper.y_m + lower.y_m, PITCH_WIDTH_M);
+    assert.ok(lower.y_m - upper.y_m <= 32);
+    assert.ok(index === 0 ? pivot.x_m < upper.x_m : pivot.x_m > upper.x_m);
+  }
+  const moved = movePlayer(match, 1, 5, 74, 7);
+  assert.deepEqual(deserializeTactic(serializeTactic(moved, teams), teams), moved);
+  assert.deepEqual(resetPositions(moved), match);
+});
+
 test("initial state matches saved v1 shape and selects eleven distinct players", () => {
   const state = createInitialState(teams);
   assert.equal(STORAGE_KEY, "tactical-board.tactic.v1");
   assert.equal(state.version, 1);
-  assert.deepEqual(state.ball, null);
+  assert.deepEqual(state.ball, [52.5, 34]);
   assert.deepEqual(state.arrows, []);
   for (const side of state.sides) {
     assert.equal(side.players.length, 11);
@@ -76,6 +95,7 @@ test("initial state matches saved v1 shape and selects eleven distinct players",
 
 test("legacy version-1 JSON remains importable and exports under same keys", () => {
   const previous = createInitialState(teams);
+  previous.ball = null;
   const text = JSON.stringify(previous);
   const imported = deserializeTactic(text, teams);
   assert.deepEqual(imported, previous);
@@ -131,7 +151,12 @@ test("formation changes keep identities and offsets from their old homes", () =>
 
 test("imported match teams and substitution switches survive v1 JSON", () => {
   const match = validateImportedTeam(importedTeam());
+  match.kits[0] = {
+    name: "Match", pattern: "stripes", sleeves: [52, 124, 23],
+    colors: [[128, 0, 32], [52, 124, 23], [255, 255, 255]],
+  };
   const state = setTeam(createInitialState(teams), 0, match);
+  assert.deepEqual(state.sides[0].team_data.kits, match.kits);
   assert.equal(state.sides[0].team_id, match.id);
   assert.deepEqual(state.sides[0].players.map(player => player.player_id), match.starting_ids);
   assert.equal(state.sides[0].players[5].switch_pair.after.id, 112);
@@ -168,5 +193,5 @@ test("history stores isolated snapshots and stops at the first state", () => {
   assert.deepEqual(undo(history).present, second);
   assert.deepEqual(undo(undo(history)).present, first);
   assert.deepEqual(undo(undo(undo(history))).present, first);
-  assert.deepEqual(first.ball, null);
+  assert.deepEqual(first.ball, [52.5, 34]);
 });

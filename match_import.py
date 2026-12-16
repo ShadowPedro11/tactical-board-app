@@ -215,9 +215,62 @@ def _parse_players(column):
             node.has_classes("player", "fl-r-cen")]
 
 
+def _shirt_shapes(node):
+    """Yield the painted shirt pieces, excluding number text, masks and shading."""
+    for child in node.children:
+        if not isinstance(child, _Node):
+            continue
+        if child.tag == "g":
+            yield from _shirt_shapes(child)
+        elif (child.tag in {"path", "rect", "polygon"}
+              and _HEX_COLOR.fullmatch(child.attrs.get("fill") or "")):
+            yield child
+
+
+def _kit_from_shapes(shapes):
+    """Zerozero's newer shirts omit the template and color IDs."""
+    base = shapes[0].attrs["fill"].lower()
+    kit = {"pattern": "solid", "colors": [base]}
+    bands = defaultdict(list)
+    paths = []
+    for shape in shapes[1:]:
+        color = shape.attrs["fill"].lower()
+        if shape.tag == "path":
+            paths.append(color)
+        elif shape.tag == "rect" and color != base:
+            try:
+                width = float(shape.attrs["width"])
+                height = float(shape.attrs["height"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            # The central number panel is nearly square, unlike the long bands.
+            if 0 < min(width, height) and max(width, height) >= 2 * min(width, height):
+                bands[color].append((width, height))
+
+    # Shirts can have thin outlines on both sides of each main stripe.
+    # Rank by painted area, since the trim then has *more* rectangles.
+    if bands:
+        ranked = sorted(bands, key=lambda color: sum(w * h for w, h in bands[color]), reverse=True)
+        main = bands[ranked[0]]
+        if main[0][0] > main[0][1]:
+            kit["pattern"] = "hoops"
+        else:
+            kit["pattern"] = "stripes" if len(main) >= 3 else "vertical_stripes"
+        kit["colors"].append(ranked[0])
+        if kit["pattern"] == "stripes" and len(ranked) > 1:
+            kit["colors"].append(ranked[1])
+    if len(paths) >= 2 and paths[-2] == paths[-1] != base:
+        kit["sleeves"] = paths[-1]
+    return kit
+
+
 def _kit_from_svg(player_node):
-    svg = player_node.first(lambda item: item.tag == "svg")
+    shirt = player_node.first(lambda item: item.has_classes("campo_onze_camisola"))
+    svg = (shirt or player_node).first(lambda item: item.tag == "svg")
     if svg is None:
+        return None
+    shapes = list(_shirt_shapes(svg))
+    if not shapes:
         return None
     group = svg.first(lambda item: item.tag == "g" and item.attrs.get("id"))
     original_pattern = group.attrs["id"] if group is not None else ""
@@ -231,13 +284,14 @@ def _kit_from_svg(player_node):
         pattern = "solid"
     colors = []
     for color_id in ("color1", "color2"):
-        shape = svg.first(lambda item: item.tag in {"path", "rect", "polygon"} and
-                          item.attrs.get("id") == color_id and
-                          _HEX_COLOR.fullmatch(item.attrs.get("fill", "")))
+        shape = next((item for item in shapes if item.attrs.get("id") == color_id), None)
         if shape is not None:
             colors.append(shape.attrs["fill"].lower())
     if not colors:
-        return None
+        # Older cards can contain unrelated event icons outside the shirt.
+        if shirt is None and svg.attrs.get("viewbox") not in (None, "0 0 200 200"):
+            return None
+        return _kit_from_shapes(shapes)
     return {"pattern": pattern, "colors": colors}
 
 
@@ -250,51 +304,61 @@ def _pitch_kits(root, team_players):
         except (KeyError, ValueError):
             continue
     gk = cards.get(team_players[0]["id"])
-    outfield = next((cards[player["id"]] for player in team_players[1:]
-                     if player["id"] in cards), None)
-    return (_kit_from_svg(outfield) if outfield else None,
-            _kit_from_svg(gk) if gk else None)
+    outfield = None
+    for player in team_players[1:]:
+        if player["id"] in cards:
+            outfield = _kit_from_svg(cards[player["id"]])
+            if outfield:
+                break
+    return outfield, _kit_from_svg(gk) if gk else None
 
 
-def _pitch_layout(root, side, starters):
-    """Read the pitch's goalkeeper-to-forward columns when available."""
+def _pitch_columns(root, side):
+    """Return the diagram columns and whether each runs bottom-to-top."""
+    pitch = root.first(lambda node: node.has_classes("pitch_eleven_horizontal")
+                       and node.first(lambda item: item.has_classes("coluna")) is not None)
+    if pitch is not None:
+        # Both teams share the diagram. Zerozero uses flex-direction:
+        # column-reverse within each line, including on the away side.
+        return pitch.descendants(lambda node: node.has_classes("coluna")), True
+
+    # Older reports use a separate table per team, in visual row order.
     tables = list(root.descendants(
         lambda item: item.tag == "table" and item.has_classes("team")))
     if len(tables) != 2:
-        return None, {}
+        return [], False
     table = tables[0 if side == "home" else 1]
-    row = next((item for item in table.children
-                if isinstance(item, _Node) and item.tag == "tr"), None)
+    row = table.first(lambda item: item.tag == "tr")
     if row is None:
-        return None, {}
-    columns = [item for item in row.children
-               if isinstance(item, _Node) and item.tag == "td"]
+        return [], False
+    return [item for item in row.children
+            if isinstance(item, _Node) and item.tag == "td"], False
+
+
+def _pitch_layout(root, side, starters):
+    """Return complete tactical lines, from goalkeeper to attack, top to bottom."""
+    columns, bottom_up = _pitch_columns(root, side)
+    by_id = {player["id"]: player for player in starters}
     groups = []
     for column in columns:
-        ids = []
+        group = []
         for card in column.descendants(
                 lambda item: item.tag == "div" and
                 item.has_classes("campo_onze_bloco_jogador")):
             try:
-                ids.append(int(card.attrs["data-player-id"]))
+                player_id = int(card.attrs["data-player-id"])
             except (KeyError, ValueError):
-                return None, {}
-        if ids:
-            groups.append(ids)
+                continue
+            if player_id in by_id:
+                group.append(by_id[player_id])
+        if group:
+            groups.append(group[::-1] if bottom_up else group)
     if side == "away":
         groups.reverse()
-    starter_ids = {player["id"] for player in starters}
-    if (not groups or groups[0] != [starters[0]["id"]] or
-            len(groups) < 4 or
-            {player_id for group in groups for player_id in group} != starter_ids or
-            sum(map(len, groups)) != 11):
-        return None, {}
-    roles = {groups[0][0]: "GK"}
-    for group_index, group in enumerate(groups[1:], start=1):
-        role = "DF" if group_index == 1 else "FW" if group_index == len(groups) - 1 else "MF"
-        roles.update({player_id: role for player_id in group})
-    formation = "-".join(str(len(group)) for group in groups[1:])
-    return formation, roles
+    if (len(groups) < 4 or len(groups[0]) != 1 or sum(map(len, groups)) != 11
+            or {p["id"] for group in groups for p in group} != by_id.keys()):
+        return []
+    return groups
 
 
 def _substitutions(starters, bench):
@@ -354,13 +418,21 @@ def parse_match_html(markup, source_url):
             raise MatchImportError("The match lineup contains duplicate players.")
         # The pitch graphic groups players into tactical columns. If absent,
         # the roster order still identifies the first player as goalkeeper.
-        formation, pitch_roles = _pitch_layout(parser.root, side, players)
-        fallback_roles = ["GK"] + ["DF"] * 4 + ["MF"] * 3 + ["FW"] * 3
-        for player, position in zip(players, fallback_roles):
-            player["position"] = pitch_roles.get(player["id"], position)
+        groups = _pitch_layout(parser.root, side, players)
+        formation = None
+        if groups:
+            formation = "-".join(str(len(group)) for group in groups[1:])
+        else:
+            groups = [players[:1], players[1:5], players[5:8], players[8:]]
+        roles = ["GK", "DF"] + ["MF"] * (len(groups) - 3) + ["FW"]
+        for group, role in zip(groups, roles):
+            for player in group:
+                player["position"] = role
         for player_index, player in enumerate(bench):
             player["position"] = "GK" if player_index == 0 else "MF"
         changes = _substitutions(players, bench)
+        # Pair simultaneous changes in report order before arranging the board.
+        players = [player for group in groups for player in group]
         for player in players + bench:
             player.pop("_in_minute", None)
             player.pop("_out_minute", None)

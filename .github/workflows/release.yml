@@ -171,6 +171,18 @@ jobs:
           Windows builds are unsigned and macOS builds are not notarized. See the [installation instructions](https://github.com/ShadowPedro11/tactical-board-app#install-the-desktop-app) for first-launch prompts.
           EOF
           )
+          if [[ "$GITHUB_REF_NAME" == v1.1.0 ]]; then
+            highlights=$(cat <<'EOF'
+          ## Novidades da versão 1.1.0
+
+          - O campo adapta-se ao ecrã, com uma vista ampliada e uma bola que aparece no centro.
+          - As sete formações foram reajustadas, incluindo um meio-campo mais compacto no 4-3-3.
+          - A importação do Zerozero respeita a ordem dos jogadores no diagrama e recupera as cores e os padrões dos equipamentos.
+          - O seletor Circles / Shirts guarda a preferência e aplica-a às exportações PNG.
+          EOF
+            )
+            notes=$(printf '%s\n\n%s' "$highlights" "$notes")
+          fi
           flags=()
           if [[ "${GITHUB_REF_NAME%%+*}" == *-* ]]; then
             flags+=(--prerelease)

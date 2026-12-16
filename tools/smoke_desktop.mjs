@@ -113,6 +113,23 @@ const profile = await mkdtemp(join(tmpdir(), "football-board-smoke-"));
 try {
   let savedFormation;
   await runDesktop(executable, profile, async evaluate => {
+    const layout = await evaluate(`(() => {
+      const pitch = document.querySelector("#pitch");
+      const expand = document.querySelector("#expand");
+      const fits = () => document.documentElement.scrollHeight <= innerHeight &&
+        document.documentElement.scrollWidth <= innerWidth;
+      const initialWidth = pitch.clientWidth;
+      const initialFits = fits();
+      const ball = pitch.querySelector("[data-ball]")?.getAttribute("transform");
+      expand.click();
+      const enlarged = pitch.clientWidth > initialWidth && fits();
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      return { initialFits, enlarged, restored: pitch.clientWidth === initialWidth, ball };
+    })()`);
+    assert.ok(layout.initialFits && layout.enlarged && layout.restored, JSON.stringify(layout));
+    assert.match(layout.ball, /^translate\(52\.5 34\)/);
+    await evaluate(`document.querySelector('[data-token="shirt"]').click()`);
+    assert.equal(await evaluate(`document.querySelectorAll(".player-shirt").length`), 22);
     const rejectedMatch = await evaluate(`(async () => {
       const response = await fetch("/api/match?url=https%3A%2F%2Fexample.invalid%2Fjogo%2Ftest%2F123");
       return { status: response.status, body: await response.json() };
@@ -129,6 +146,9 @@ try {
     assert.equal(await evaluate(`document.querySelector("#status").textContent`), "Tactic saved in this browser");
   });
   await runDesktop(executable, profile, async evaluate => {
+    assert.equal(await evaluate(`document.querySelectorAll(".player-shirt").length`), 22);
+    await evaluate(`document.querySelector('[data-token="circle"]').click()`);
+    assert.equal(await evaluate(`document.querySelectorAll(".player-shirt").length`), 0);
     assert.notEqual(await evaluate(`document.querySelector("#formation-0").value`), savedFormation);
     const loadedFormation = await evaluate(`(() => {
       document.querySelector("#load").click();

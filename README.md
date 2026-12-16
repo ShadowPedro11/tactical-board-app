@@ -103,16 +103,19 @@ release when all four packages are ready.
 | Move a player | Drag the token | Focus a token; arrow keys move by 0.5 m, or 2 m with `Shift` |
 | Change an on-field player | Select a token and choose from the squad | Focus a token and press `Enter` or `Space` |
 | Switch a substituted player | Select its gold switch badge | Focus the badge and press `Enter` or `Space` |
-| Change team, kit, or formation | Use the labelled selectors above the pitch | Use the native selectors |
+| Change team, kit, or formation | Use the selectors in each team's panel | Use the native selectors |
+| Switch player appearance | Select **Circles** or **Shirts** above the pitch, including in the expanded view | Focus a style button and press `Enter` or `Space` |
 | Import a Zerozero match | Paste the link in **Import a match** and select **Import link** | `Enter` submits the link |
-| Choose move, arrow, or ball mode | Select the mode above the pitch | Focus and activate a mode button |
+| Move the ball | Drag it from the centre spot in **Move** mode or use **Ball** to place it anywhere | Focus and activate a mode button |
+| Enlarge the pitch | Select **Expand pitch**, then **Exit focus** to return | `F` toggles the view and `Esc` exits |
 | Undo the latest edit | Select **Undo** | `Ctrl+Z` |
-| Clear arrows and ball | Select **Clear annotations** | Focus and activate the button |
-| Save or reopen a tactic | Select **Save in browser** or **Load saved tactic** | `Ctrl+S` or `Ctrl+O` |
-| Import or export JSON | Select **Import JSON** or **Export JSON** | Focus and activate the button |
-| Export a PNG | Select **Export PNG** | `Ctrl+E` |
-| Return players to formation positions | Select **Reset positions** | `R` |
+| Clear arrows and ball | Select **Clear** | Focus and activate the button |
+| Save or reopen a tactic | Select **Save tactic** or **Files → Load saved tactic** | `Ctrl+S` or `Ctrl+O` |
+| Import or export JSON | Open **Files** and select **Import JSON** or **Export JSON** | Focus and activate the button |
+| Export a PNG | Select **Files → Export PNG** | `Ctrl+E` |
+| Return players to formation positions | Select **Reset** | `R` |
 
+The board remembers the selected player style on this device and uses it for PNG exports.
 The player picker is a native dialog. The browser saves the latest tactic in
 local storage under `tactical-board.tactic.v1`; JSON and PNG exports download as
 `tactic-export.json` and `tactic.png`. **Import JSON** accepts version 1 files
@@ -125,7 +128,9 @@ Open the hosted app or start the local server, then paste a match link such as
 `https://www.zerozero.pt/jogo/2026-10-10-maritimo-fc-porto/12278041` into
 **Import a match**, and select **Import link**. The server downloads the public
 match report and returns both teams, starting players, available formations,
-uniforms, and recorded substitutions. Missing uniform colors use placeholder
+uniforms, and recorded substitutions. When the report includes a complete pitch
+diagram, players follow its order within each line. To refresh a previously
+imported lineup and its kits, import the match link again. Missing uniform colors use placeholder
 colors. A gold switch badge appears next to a player with a substitution;
 select it again to return to the starter. JSON saves and exports preserve the
 switch state.
@@ -145,9 +150,10 @@ Players and substitution badges can receive keyboard focus, and the current
 action or error appears in a live status message. The SVG pitch supports
 pointer dragging, while the player dialog uses a native browser dialog.
 
-On narrow screens (under 680 px), the board shows shirt numbers without player
-name labels so tokens remain legible. Names remain available in the player
-picker and player labels for assistive technology.
+The pitch fits the available window. In short windows, use the sliders button
+in the header to open the teams and match settings. The expanded pitch turns
+vertically when that gives it more room. On pitches narrower than 680 px,
+players are identified by shirt number. Select a player to see their full name.
 
 ## Data and scraper
 

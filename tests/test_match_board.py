@@ -30,6 +30,19 @@ def sample_match_team():
 
 
 class MatchBoardTests(unittest.TestCase):
+    def test_three_colour_shirt_and_sleeves_survive_json(self):
+        match = sample_match_team()
+        match["kit"] = {"pattern": "stripes", "colors": ["#800020", "#347c17", "#ffffff"],
+                        "sleeves": "#347c17"}
+        team = build_imported_team(match, 12345)
+        self.assertEqual(team["kits"][0]["colors"],
+                         [(128, 0, 32), (52, 124, 23), (255, 255, 255)])
+        self.assertEqual(team["kits"][0]["sleeves"], (52, 124, 23))
+        self.assertEqual(validate_imported_team_document(json.loads(json.dumps(team))), team)
+        team["kits"][0]["sleeves"] = "#invalid"
+        with self.assertRaisesRegex(ValueError, "Invalid kit color"):
+            validate_imported_team_document(team)
+
     def test_converts_lineup_kits_and_substitution(self):
         team = build_imported_team(sample_match_team(), 12345)
         self.assertEqual(team["id"], "zerozero-12345-home")

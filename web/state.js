@@ -6,15 +6,27 @@ export const STORAGE_KEY = "tactical-board.tactic.v1";
 export const STATE_VERSION = 1;
 export const MAX_JSON_BYTES = 1024 * 1024;
 export const MAX_ARROWS = 200;
-export const FORMATIONS = Object.freeze({
-  "4-4-2": [4, 4, 2],
-  "4-3-3": [4, 3, 3],
-  "4-1-2-3": [4, 1, 2, 3],
-  "3-5-2": [3, 5, 2],
-  "4-2-3-1": [4, 2, 3, 1],
-  "5-3-2": [5, 3, 2],
-  "3-4-3": [3, 4, 3],
-});
+
+// Each line runs from the top touchline to the bottom, attacking to the right.
+// The wide players provide width while the central midfielders stay connected.
+const backThree = [[16, 19], [15, 34], [16, 49]];
+const backFour = [[18, 9], [14, 26], [14, 42], [18, 59]];
+const midfieldThree = [[33, 20], [28, 34], [33, 48]];
+const midfieldFour = [[32, 10], [30, 26], [30, 42], [32, 58]];
+const frontTwo = [[46, 26], [46, 42]];
+const frontThree = [[44, 10], [46, 34], [44, 58]];
+const formationLines = {
+  "4-4-2": [backFour, midfieldFour, frontTwo],
+  "4-3-3": [backFour, midfieldThree, frontThree],
+  "4-1-2-3": [backFour, [[24, 34]], [[35, 23], [35, 45]], frontThree],
+  "3-5-2": [backThree, [[29, 7], ...midfieldThree, [29, 61]], frontTwo],
+  "4-2-3-1": [backFour, [[25, 26], [25, 42]], [[36, 12], [36, 34], [36, 56]], [[46, 34]]],
+  "5-3-2": [[[20, 7], ...backThree, [20, 61]], midfieldThree, frontTwo],
+  "3-4-3": [backThree, midfieldFour, frontThree],
+};
+export const FORMATIONS = Object.freeze(Object.fromEntries(
+  Object.entries(formationLines).map(([name, lines]) => [name, lines.map(line => line.length)]),
+));
 
 const POSITIONS = new Set(["GK", "DF", "MF", "FW"]);
 const KIT_PATTERNS = new Set(["solid", "stripes", "vertical_stripes", "hoops", "halves"]);
@@ -46,27 +58,13 @@ function sideIndexOf(side) {
 }
 function slotIndexOf(slot) { return integer(slot, 0, 10, "player slot"); }
 function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
-function linearlySpaced(start, stop, count) {
-  if (count === 1) return [(start + stop) / 2];
-  return Array.from({ length: count }, (_, index) => start + (stop - start) * index / (count - 1));
-}
-function rowYs(count) {
-  if (count === 1) return [PITCH_WIDTH_M / 2];
-  if (count === 2) return [PITCH_WIDTH_M * 0.38, PITCH_WIDTH_M * 0.62];
-  return linearlySpaced(7, PITCH_WIDTH_M - 7, count);
-}
 
 /** Eleven [x,y] formation homes, GK first; side 1/B is mirrored. */
 export function formationSlots(formation, side = 0) {
-  const rows = FORMATIONS[formation];
-  if (!rows) fail("Unknown formation");
+  if (!Object.hasOwn(formationLines, formation)) fail("Unknown formation");
   const mirror = sideIndexOf(side) === 1;
-  const coordinates = [[3, PITCH_WIDTH_M / 2]];
-  const depths = linearlySpaced(14, 48, rows.length);
-  rows.forEach((count, row) => {
-    for (const y of rowYs(count)) coordinates.push([depths[row], y]);
-  });
-  return mirror ? coordinates.map(([x, y]) => [PITCH_LENGTH_M - x, y]) : coordinates;
+  const coordinates = [[3, PITCH_WIDTH_M / 2], ...formationLines[formation].flat()];
+  return coordinates.map(([x, y]) => [mirror ? PITCH_LENGTH_M - x : x, y]);
 }
 
 function playerIdentity(player) {
@@ -159,7 +157,7 @@ export function createInitialState(teams) {
   return {
     version: STATE_VERSION,
     sides: [makeSide(teams[0], 0), makeSide(teams[1], 1)],
-    arrows: [], ball: null,
+    arrows: [], ball: [PITCH_LENGTH_M / 2, PITCH_WIDTH_M / 2],
   };
 }
 
@@ -173,8 +171,11 @@ function validateKit(kit) {
   if (!kit || typeof kit !== "object") fail("Invalid kit");
   const pattern = kit.pattern;
   if (!KIT_PATTERNS.has(pattern)) fail("Invalid kit pattern");
-  if (!Array.isArray(kit.colors) || kit.colors.length < 1 || kit.colors.length > 2) fail("Invalid kit colors");
-  return { name: name(kit.name, "kit name"), pattern, colors: kit.colors.map(validateColor) };
+  const maxColors = pattern === "stripes" ? 3 : 2;
+  if (!Array.isArray(kit.colors) || kit.colors.length < 1 || kit.colors.length > maxColors) fail("Invalid kit colors");
+  const normalized = { name: name(kit.name, "kit name"), pattern, colors: kit.colors.map(validateColor) };
+  if (Object.hasOwn(kit, "sleeves")) normalized.sleeves = validateColor(kit.sleeves);
+  return normalized;
 }
 function validatePerson(person) {
   if (!person || typeof person !== "object") fail("Invalid player");

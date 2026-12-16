@@ -112,6 +112,28 @@ test('renders pitch geometry, annotations and 22 interactive players', () => {
     node.attributes.stroke === '#fff165').length, 1);
 });
 
+test('the ball can be grabbed above players and stays out of the way of drawing tools', () => {
+  const svg = surface(360);
+  const { state, teams } = fixture();
+  const balls = () => descendants(svg, node => node.attributes['data-ball'] === '1');
+  renderBoard(svg, state, teams);
+  const [ball] = balls();
+  assert.equal(svg.children.at(-1), ball);
+  assert.equal(ball.attributes['pointer-events'], 'visiblePainted');
+  assert.match(ball.attributes.transform, /^translate\(52\.5 34\)/);
+  const [shade] = descendants(svg, node => node.tagName === 'radialGradient');
+  assert.ok(descendants(ball, node => node.attributes.fill === `url(#${shade.attributes.id})`).length);
+
+  state.ball = [25, 16];
+  renderBoard(svg, state, teams, { mode: 'arrow' });
+  assert.equal(balls()[0].attributes['pointer-events'], 'none');
+  assert.match(balls()[0].attributes.transform, /^translate\(25 16\)/);
+
+  state.ball = null;
+  renderBoard(svg, state, teams);
+  assert.equal(balls().length, 0);
+});
+
 test('draws kit patterns once, outlines numbers, and does not mutate the tactic', () => {
   const svg = surface();
   const { state, teams } = fixture();
@@ -157,4 +179,27 @@ test('renders both sleeve colors from bundled kit patterns', () => {
   assert.ok(pattern);
   assert.equal(descendants(pattern, node => node.tagName === 'rect' &&
     node.attributes.fill === '#ffffff').length, 2);
+});
+
+test('player appearance switches both elevens on any screen and retains kit details', () => {
+  const { state, teams } = fixture();
+  state.sides[1].team_data = {
+    ...teams[1],
+    kits: [{ pattern: 'stripes', colors: [[128, 0, 32], [52, 124, 23], [255, 255, 255]],
+      sleeves: [52, 124, 23] }],
+  };
+  const original = structuredClone(state);
+  for (const width of [360, 1150]) {
+    const svg = surface(width);
+    for (const tokenStyle of ['shirt', 'circle']) {
+      renderBoard(svg, state, teams, { tokenStyle });
+      const jerseys = descendants(svg, node => node.attributes.class === 'player-shirt');
+      assert.equal(jerseys.length, tokenStyle === 'shirt' ? 22 : 0);
+      assert.equal(descendants(svg, node => node.attributes['data-switch']).length, 1);
+      const kit = descendants(svg, node => node.attributes.id?.endsWith('-kit-1-field'))[0];
+      assert.equal(kit.children.filter(node => node.attributes.fill === '#ffffff').length, 3);
+      assert.equal(kit.children.filter(node => node.attributes.fill === '#347c17').length, 5);
+    }
+  }
+  assert.deepEqual(state, original);
 });

@@ -73,12 +73,16 @@ def _kit(value, fallback, default_name):
     name = _name(value.get("name", default_name), "kit name")
     pattern = _pattern(value.get("pattern"))
     colors = value.get("colors")
-    if not isinstance(colors, (list, tuple)) or not 1 <= len(colors) <= 2:
+    max_colors = 3 if pattern == "stripes" else 2
+    if not isinstance(colors, (list, tuple)) or not 1 <= len(colors) <= max_colors:
         raise ValueError("Invalid kit colors")
     colors = [_color(color) for color in colors]
     if len(colors) == 1:
         pattern = "solid"
-    return {"name": name, "pattern": pattern, "colors": colors}
+    kit = {"name": name, "pattern": pattern, "colors": colors}
+    if "sleeves" in value:
+        kit["sleeves"] = _color(value["sleeves"])
+    return kit
 
 
 def _player(value):

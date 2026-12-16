@@ -5,30 +5,78 @@ import {
   resetPositions, addArrow, setBall, clearAnnotations,
   createHistory, commit, undo,
 } from "./state.js";
-import { renderBoard } from "./board-svg.js";
+import { renderBoard, renderShirt } from "./board-svg.js";
 
+const shell = document.querySelector(".app-shell");
 const pitch = document.querySelector("#pitch");
 const status = document.querySelector("#status");
+const setup = document.querySelector("#setup");
+const files = document.querySelector("#files");
+const expandButton = document.querySelector("#expand");
+const compactSetup = matchMedia([
+  "(max-height: 549px)",
+  "(min-width: 551px) and (max-height: 570px)",
+  "(min-width: 551px) and (max-width: 840px) and (max-height: 729px)",
+].join(", "));
 const playerDialog = document.querySelector("#player-dialog");
 const playerChoice = document.querySelector("#player-choice");
 const jsonFile = document.querySelector("#json-file");
 const modeButtons = [...document.querySelectorAll("[data-mode]")];
+const tokenButtons = [...document.querySelectorAll("[data-token]")];
+const tokenKey = "tactical-board.player-style";
 
 let teams = [];
 let history;
 let state;
 let mode = "move";
+let tokenStyle = "circle";
 let pointer = null;
 let dialogSlot = null;
+let statusTimeout;
 const importedTeams = new Map();
 
-function announce(message) {
+function announce(message, error = false) {
   status.textContent = message;
+  status.classList.toggle("error", error);
+  status.classList.add("visible");
+  clearTimeout(statusTimeout);
+  statusTimeout = setTimeout(() => status.classList.remove("visible"), error ? 6500 : 2400);
 }
 
 function displayError(error) {
-  announce(error instanceof Error ? error.message : String(error));
+  announce(error instanceof Error ? error.message : String(error), true);
 }
+
+function updateSetupLayout() {
+  setup.toggleAttribute("popover", compactSetup.matches);
+  document.querySelector("#show-setup").hidden = !compactSetup.matches;
+}
+
+function isVertical() {
+  return shell.classList.contains("expanded") && getComputedStyle(pitch).transform !== "none";
+}
+
+function toggleExpanded() {
+  if (pointer) return;
+  files.hidePopover();
+  if (setup.matches(":popover-open")) setup.hidePopover();
+  const expanded = shell.classList.toggle("expanded");
+  const label = expanded ? "Exit focus" : "Expand pitch";
+  expandButton.querySelector("span").textContent = label;
+  expandButton.setAttribute("aria-label", label);
+  const shortcut = expanded ? "Escape" : "F";
+  expandButton.title = `${label} (${shortcut})`;
+  expandButton.setAttribute("aria-keyshortcuts", shortcut);
+  expandButton.focus({ preventScroll: true });
+  if (state) renderPitch();
+}
+
+updateSetupLayout();
+compactSetup.addEventListener("change", updateSetupLayout);
+expandButton.addEventListener("click", toggleExpanded);
+files.addEventListener("click", event => {
+  if (event.target.closest("button")) files.hidePopover();
+});
 
 function rememberImportedTeams() {
   for (const side of state.sides) {
@@ -58,6 +106,7 @@ function renderControls() {
   for (const side of [0, 1]) {
     const saved = state.sides[side];
     const team = resolveTeam(state, teams, side);
+    renderShirt(document.querySelector(`#shirt-${side}`), team.kits[saved.kit_index]);
     setOptions(document.querySelector(`#team-${side}`), teamOptions, saved.team_id);
     setOptions(document.querySelector(`#kit-${side}`),
       team.kits.map((kit, index) => [index, kit.name]), saved.kit_index);
@@ -67,9 +116,12 @@ function renderControls() {
   modeButtons.forEach(button => {
     button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
   });
+  tokenButtons.forEach(button => {
+    button.setAttribute("aria-pressed", String(button.dataset.token === tokenStyle));
+  });
   document.querySelector("#undo").disabled = history.past.length === 0;
   document.querySelector("#board-hint").textContent = {
-    move: "Drag a player to move them. Select a player to change them. Use the gold switch badge for a match substitution.",
+    move: "Drag players or the ball to move them. Select a player to change them.",
     arrow: "Drag across the pitch to draw an arrow.",
     ball: "Tap or drag on the pitch to place the ball.",
   }[mode];
@@ -77,11 +129,11 @@ function renderControls() {
 
 function render(draftArrow = null) {
   renderControls();
-  renderBoard(pitch, state, teams, { mode, draftArrow });
+  renderPitch(draftArrow);
 }
 
 function renderPitch(draftArrow = null) {
-  renderBoard(pitch, state, teams, { mode, draftArrow });
+  renderBoard(pitch, state, teams, { mode, tokenStyle, draftArrow, vertical: isVertical() });
 }
 
 function change(next, message) {
@@ -146,7 +198,9 @@ pitch.addEventListener("pointerdown", event => run(() => {
     return;
   }
   const start = svgPoint(event);
-  if (mode === "move") {
+  if (mode === "move" && event.target.closest("[data-ball]")) {
+    pointer = { id: event.pointerId, mode: "ball" };
+  } else if (mode === "move") {
     if (!token) return;
     pointer = { id: event.pointerId, mode, side: token.side, slot: token.slot,
       clientX: event.clientX, clientY: event.clientY, moved: false,
@@ -199,8 +253,9 @@ pitch.addEventListener("keydown", event => run(() => {
   }
   const steps = { ArrowLeft: [-1, 0], ArrowRight: [1, 0],
     ArrowUp: [0, -1], ArrowDown: [0, 1] };
-  const direction = steps[event.key];
-  if (!direction) return;
+  if (!Object.hasOwn(steps, event.key)) return;
+  const [dx, dy] = steps[event.key];
+  const direction = isVertical() ? [dy, -dx] : [dx, dy];
   event.preventDefault();
   const player = state.sides[token.side].players[token.slot];
   const step = event.shiftKey ? 2 : 0.5;
@@ -269,6 +324,15 @@ modeButtons.forEach(button => button.addEventListener("click", () => {
   render();
   announce({ move: "Move players", arrow: "Draw arrows", ball: "Place ball" }[mode]);
 }));
+tokenButtons.forEach(button => button.addEventListener("click", () => {
+  tokenStyle = button.dataset.token;
+  render();
+  try {
+    localStorage.setItem(tokenKey, tokenStyle);
+  } catch {
+    announce("Player appearance changed for this session only.");
+  }
+}));
 document.querySelector("#undo").addEventListener("click", () => {
   if (!history.past.length) return announce("Nothing to undo");
   history = undo(history);
@@ -306,7 +370,9 @@ function exportJson() {
   announce("JSON exported");
 }
 async function exportPng() {
-  const clone = pitch.cloneNode(true);
+  // Render in landscape at a stable scale, including names on small screens.
+  const clone = pitch.cloneNode(false);
+  renderBoard(clone, history.present, teams, { tokenStyle, showNames: true });
   clone.setAttribute("width", "2300");
   clone.setAttribute("height", "1560");
   const source = new XMLSerializer().serializeToString(clone);
@@ -347,6 +413,7 @@ jsonFile.addEventListener("change", async () => {
 
 document.querySelector("#match-form").addEventListener("submit", async event => {
   event.preventDefault();
+  if (setup.matches(":popover-open")) setup.hidePopover();
   const url = document.querySelector("#match-url").value.trim();
   const submit = document.querySelector("#match-submit");
   submit.disabled = true;
@@ -370,23 +437,36 @@ document.querySelector("#match-form").addEventListener("submit", async event => 
 });
 
 document.addEventListener("keydown", event => {
-  if (playerDialog.open || event.target instanceof HTMLInputElement ||
-      event.target instanceof HTMLSelectElement) return;
+  if (playerDialog.open || event.target instanceof HTMLInputElement) return;
+  if (event.key === "Escape" && shell.classList.contains("expanded")) {
+    toggleExpanded();
+    return;
+  }
+  if (event.target instanceof HTMLSelectElement || event.metaKey || event.altKey) return;
   if (event.ctrlKey && !event.altKey) {
     const key = event.key.toLowerCase();
     if (key === "z") { event.preventDefault(); document.querySelector("#undo").click(); }
     else if (key === "s") { event.preventDefault(); run(save); }
     else if (key === "o") { event.preventDefault(); run(load); }
     else if (key === "e") { event.preventDefault(); exportPng().catch(displayError); }
+  } else if (event.key.toLowerCase() === "f" && !event.repeat) {
+    event.preventDefault();
+    toggleExpanded();
   } else if (event.key.toLowerCase() === "r" && !(event.target instanceof HTMLButtonElement)) {
     event.preventDefault();
     run(() => change(resetPositions(history.present), "Positions reset"));
   }
 });
 
-window.addEventListener("resize", () => {
+new ResizeObserver(() => {
   if (state) renderPitch();
-});
+}).observe(pitch.parentElement);
+
+try {
+  if (localStorage.getItem(tokenKey) === "shirt") tokenStyle = "shirt";
+} catch {
+  // The board also works when the browser blocks storage.
+}
 
 try {
   const response = await fetch("./teams.json");
@@ -396,6 +476,7 @@ try {
   history = createHistory(state);
   render();
   announce("Board ready");
+  status.classList.remove("visible");
 } catch (error) {
   displayError(error);
 }

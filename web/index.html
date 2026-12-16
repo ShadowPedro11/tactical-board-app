@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#10291d">
+  <meta name="theme-color" content="#101718">
   <title>Football Tactical Board</title>
   <link rel="stylesheet" href="./styles.css">
   <script type="module" src="./app.js"></script>
@@ -11,77 +11,135 @@
 <body>
   <div class="app-shell">
     <header class="app-header">
-      <div>
-        <p class="eyebrow">Tactical workspace</p>
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+          <rect x="1" y="1" width="30" height="30" rx="8" fill="currentColor"/>
+          <g fill="none" stroke="#142116" stroke-width="1.7">
+            <rect x="5.5" y="8.5" width="21" height="15" rx="1.7"/>
+            <path d="M16 9v14M6 13h3v6H6m20 0h-3v-6h3"/>
+            <circle cx="16" cy="16" r="3.3"/>
+          </g>
+        </svg>
         <h1>Football Tactical Board</h1>
       </div>
-      <p id="status" class="status" role="status" aria-live="polite">Loading teams…</p>
+      <p id="status" role="status" aria-live="polite">Loading teams…</p>
+      <div class="file-actions">
+        <button type="button" id="show-setup" popovertarget="setup" aria-label="Teams and match import" title="Teams and match import" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m4 0h11M3 17h11m4 0h3"/><circle cx="8" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></svg>
+          <span>Teams</span>
+        </button>
+        <button type="button" id="show-files" popovertarget="files" aria-label="Tactic files" title="Tactic files">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+          <span>Files</span>
+          <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="files" popover>
+          <button type="button" id="load">Load saved tactic <kbd>Ctrl+O</kbd></button>
+          <button type="button" id="import-json">Import JSON</button>
+          <button type="button" id="export-json">Export JSON</button>
+          <button type="button" id="export-png">Export PNG <kbd>Ctrl+E</kbd></button>
+        </div>
+        <input id="json-file" type="file" accept=".json,application/json" hidden>
+        <button type="button" id="save" class="primary" title="Save tactic (Ctrl+S)" aria-label="Save tactic">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M8 3v6h8V3M7 21v-7h10v7"/></svg>
+          <span>Save tactic</span>
+        </button>
+      </div>
     </header>
 
     <main>
-      <section class="team-grid" aria-label="Teams">
-        <fieldset class="team-card" data-side="0">
-          <legend>Team A</legend>
+      <section class="board-panel" aria-label="Tactical board">
+        <div class="toolbar" role="group" aria-label="Board tools">
+          <div class="mode-group" role="group" aria-label="Editing mode">
+            <button type="button" data-mode="move" aria-label="Move players" title="Move players and ball" aria-pressed="true">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 3 16 8-7 2-3 7Z"/></svg>
+              <span>Move</span>
+            </button>
+            <button type="button" data-mode="arrow" aria-label="Draw arrows" title="Draw arrows" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M8 5h11v11"/></svg>
+              <span>Arrows</span>
+            </button>
+            <button type="button" data-mode="ball" aria-label="Place ball" title="Place ball" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="m12 7.5 4.3 3.2-1.6 5H9.3l-1.6-5Z" fill="currentColor"/><path d="M12 3v5m4 3 5-1.5m-6.5 6 3.2 4m-8.2-4-3.2 4M8 11 3 9.5"/></svg>
+              <span>Ball</span>
+            </button>
+          </div>
+          <div class="action-group">
+            <button type="button" id="undo" aria-label="Undo" title="Undo (Ctrl+Z)" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5-6 6 6 6M3 11h11a6 6 0 0 1 6 6v2"/></svg>
+              <span>Undo</span>
+            </button>
+            <button type="button" id="reset" aria-label="Reset positions" title="Reset positions (R)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3.3 10a9 9 0 1 1 1 7"/></svg>
+              <span>Reset</span>
+            </button>
+            <button type="button" id="clear" aria-label="Clear annotations" title="Clear arrows and ball">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12 9-9a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3L11 21H8l-5-5a2 2 0 0 1 1-4ZM7 9l8 8m-4 4h10"/></svg>
+              <span>Clear</span>
+            </button>
+          </div>
+          <div class="token-group" role="group" aria-label="Player appearance">
+            <button type="button" data-token="circle" aria-pressed="true" aria-label="Round tokens" title="Round tokens">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="m6.5 10 2-1.5v7"/><rect x="12" y="8.5" width="4.5" height="7" rx="2.25"/></svg>
+              <span>Circles</span>
+            </button>
+            <button type="button" data-token="shirt" aria-pressed="false" aria-label="Shirts" title="Shirts">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 3a3.6 3.6 0 0 0 7 0l4 1.5 3 6-4 2-1.5-2V21H7V10.5l-1.5 2-4-2 3-6Z"/></svg>
+              <span>Shirts</span>
+            </button>
+          </div>
+          <button type="button" id="expand" aria-controls="pitch" aria-label="Expand pitch" title="Expand pitch (F)" aria-keyshortcuts="F">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path class="expand-icon" d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/>
+              <path class="collapse-icon" d="M3 9h6V3m6 0v6h6m0 6h-6v6m-6 0v-6H3"/>
+            </svg>
+            <span>Expand pitch</span>
+          </button>
+        </div>
+        <div class="pitch-stage">
+          <svg id="pitch" width="1150" height="780" viewBox="-5 -5 115 78" xmlns="http://www.w3.org/2000/svg"
+               role="group" aria-label="Football pitch with two draggable teams" tabindex="0"></svg>
+        </div>
+        <div class="board-hint">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg>
+          <p id="board-hint"></p>
+        </div>
+      </section>
+
+      <aside id="setup" aria-label="Teams and match import">
+        <button type="button" id="close-setup" popovertarget="setup" popovertargetaction="hide">Done</button>
+        <section class="team-card" aria-labelledby="team-a">
+          <div class="club-row">
+            <svg id="shirt-0" class="shirt" viewBox="0 0 48 48" aria-hidden="true"></svg>
+            <label><span id="team-a">Team A</span><select id="team-0"></select></label>
+          </div>
           <div class="team-fields">
-            <label>Club <select id="team-0"></select></label>
             <label>Uniform <select id="kit-0"></select></label>
             <label>Formation <select id="formation-0"></select></label>
           </div>
-        </fieldset>
-        <fieldset class="team-card" data-side="1">
-          <legend>Team B</legend>
+        </section>
+        <section class="team-card" aria-labelledby="team-b">
+          <div class="club-row">
+            <svg id="shirt-1" class="shirt" viewBox="0 0 48 48" aria-hidden="true"></svg>
+            <label><span id="team-b">Team B</span><select id="team-1"></select></label>
+          </div>
           <div class="team-fields">
-            <label>Club <select id="team-1"></select></label>
             <label>Uniform <select id="kit-1"></select></label>
             <label>Formation <select id="formation-1"></select></label>
           </div>
-        </fieldset>
-      </section>
-
-      <section class="board-panel" aria-label="Tactical board">
-        <div class="toolbar" role="toolbar" aria-label="Board tools">
-          <div class="mode-group" aria-label="Editing mode">
-            <button type="button" data-mode="move" aria-pressed="true">Move players</button>
-            <button type="button" data-mode="arrow" aria-pressed="false">Draw arrows</button>
-            <button type="button" data-mode="ball" aria-pressed="false">Place ball</button>
-          </div>
-          <div class="action-group">
-            <button type="button" id="undo" title="Ctrl+Z">Undo</button>
-            <button type="button" id="reset" title="R">Reset positions</button>
-            <button type="button" id="clear">Clear annotations</button>
-          </div>
-        </div>
-        <svg id="pitch" width="1150" height="780" viewBox="-5 -5 115 78" xmlns="http://www.w3.org/2000/svg"
-             role="group" aria-label="Football pitch with two draggable teams" tabindex="0"></svg>
-        <p id="board-hint" class="board-hint">Drag a player to move them. Select a player to change them. Use the gold switch badge for a match substitution.</p>
-      </section>
-
-      <div class="lower-grid">
-        <section class="utility-panel" aria-labelledby="files-heading">
-          <h2 id="files-heading">Tactics</h2>
-          <div class="button-grid">
-            <button type="button" id="save" title="Ctrl+S">Save in browser</button>
-            <button type="button" id="load" title="Ctrl+O">Load saved tactic</button>
-            <button type="button" id="import-json">Import JSON</button>
-            <button type="button" id="export-json">Export JSON</button>
-            <button type="button" id="export-png" title="Ctrl+E">Export PNG</button>
-          </div>
-          <input id="json-file" type="file" accept=".json,application/json" hidden>
         </section>
-
-        <section class="utility-panel" aria-labelledby="match-heading">
-          <h2 id="match-heading">Import a match</h2>
+        <section class="match-panel" aria-labelledby="match-heading">
+          <h2 id="match-heading">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 13.8 4-4M7.5 10 5 12.5a4.5 4.5 0 0 0 6.5 6.5l2.5-2.5M10 7.5 12.5 5a4.5 4.5 0 0 1 6.5 6.5L16.5 14"/></svg>
+            Import a match
+          </h2>
           <form id="match-form">
             <label for="match-url">Zerozero match link</label>
-            <div class="inline-form">
-              <input id="match-url" type="url" inputmode="url" autocomplete="url"
-                     placeholder="https://www.zerozero.pt/jogo/…" required>
-              <button type="submit" id="match-submit">Import link</button>
-            </div>
+            <input id="match-url" type="url" inputmode="url" autocomplete="url" placeholder="https://www.zerozero.pt/jogo/…" required>
+            <button type="submit" id="match-submit">Import link</button>
           </form>
-          <p class="help-text">Paste a Zerozero match link to load its teams, kits, and substitutions.</p>
         </section>
-      </div>
+      </aside>
     </main>
   </div>
 
@@ -93,8 +151,8 @@
       <select id="player-choice" size="9"></select>
       <div class="dialog-actions">
         <button type="button" id="dialog-switch" hidden>Switch player</button>
-        <button type="button" id="dialog-choose">Choose player</button>
-        <button type="submit" value="cancel" class="secondary">Close</button>
+        <button type="button" id="dialog-choose" class="primary">Choose player</button>
+        <button type="submit" value="cancel">Close</button>
       </div>
     </form>
   </dialog>
